@@ -1,4 +1,4 @@
--- Doublex | Road to Area 51 v1.1 (experimental)
+-- Doublex | Road to Area 51 v1.2 (experimental)
 -- Client-side features; stamina/vehicle/collection are experimental. No remotes or auto-fire.
 local Players = game:GetService("Players")
 local Run = game:GetService("RunService")
@@ -11,7 +11,7 @@ local env = (getgenv and getgenv()) or _G
 if type(env.DoublexArea51Stop) == "function" then pcall(env.DoublexArea51Stop) end
 local live = true
 local links, marks, candidates = {}, {}, {}
-local cfg = {speedOn=false,speed=24,aim=false,fov=120,smooth=0.18,wall=true,head=true,enemy=false,items=false,players=false,day=false,ring=false,range=250,boss=false,ally=false,unknown=false,truck=false,places=false,fuel=true,ammo=true,weapons=true,medical=true,scrap=true,misc=true,health=true,alert=false,stamina=false,vehicleSpeed=false,vehicleMax=80,collect=false,collectRange=10}
+local cfg = {speedOn=false,speed=24,aim=false,fov=120,smooth=0.18,wall=true,head=true,enemy=false,items=false,players=false,day=false,ring=false,range=500,boss=false,ally=false,unknown=false,truck=false,places=false,fuel=true,ammo=true,weapons=true,medical=true,scrap=true,misc=true,health=true,alert=false,stamina=false,vehicleSpeed=false,vehicleMax=80,collect=false,collectRange=10,corpse=true,magnet=false,magnetRange=20,bag=false,sell=false,speedPhysics=false,vehiclePhysics=false}
 local savedLighting, savedHum, originalSpeed
 local function connect(signal,fn)
  local c=signal:Connect(fn); table.insert(links,c); return c
@@ -53,7 +53,7 @@ for _,name in ipairs({"Movimento","Mira","ESP","Coleta","Caminhão","Visual"}) d
  connect(b.Activated,function() for n,v in pairs(pages) do v.Visible=n==name;tabs[n].BackgroundColor3=n==name and purple or gray end end)
 end
 pages.Movimento.Visible=true;tabs.Movimento.BackgroundColor3=purple
-local status=make("TextLabel",{Size=UDim2.new(1,-12,0,23),Position=UDim2.new(0,6,1,-25),BackgroundTransparency=1,TextColor3=Color3.fromRGB(192,180,220),TextSize=10,Font=Enum.Font.Gotham,Text="V1.1 | Recursos locais / testes"},pane)
+local status=make("TextLabel",{Size=UDim2.new(1,-12,0,23),Position=UDim2.new(0,6,1,-25),BackgroundTransparency=1,TextColor3=Color3.fromRGB(192,180,220),TextSize=10,Font=Enum.Font.Gotham,Text="V1.2 | Recursos locais / testes"},pane)
 local function toggle(page,label,key)
  local b=button(pages[page],"",UDim2.new(1,-5,0,31))
  local function update() b.Text=label.."  :  "..(cfg[key] and "ON" or "OFF");b.BackgroundColor3=cfg[key] and purple or gray end
@@ -66,11 +66,11 @@ local function number(page,label,key,lo,hi)
  local box=make("TextBox",{Size=UDim2.new(0.29,0,0,24),Position=UDim2.new(0.69,0,0,4),Text=tostring(cfg[key]),TextColor3=white,TextSize=13,BackgroundColor3=bg,ClearTextOnFocus=false,Font=Enum.Font.Gotham},row);corner(box)
  connect(box.FocusLost,function() local n=tonumber((box.Text:gsub(",",".")));if n then cfg[key]=math.clamp(n,lo,hi) end;box.Text=tostring(cfg[key]) end)
 end
-toggle("Movimento","Velocidade","speedOn");number("Movimento","Velocidade desejada","speed",8,80);toggle("Movimento","Stamina local (teste)","stamina")
+toggle("Movimento","Velocidade","speedOn");toggle("Movimento","Velocidade física (teste)","speedPhysics");number("Movimento","Velocidade desejada","speed",8,80);toggle("Movimento","Stamina local (teste)","stamina")
 toggle("Mira","Mira assistida (inimigos)","aim");toggle("Mira","Incluir NPC desconhecido","unknown");toggle("Mira","Mirar na cabeça","head");toggle("Mira","Verificar paredes","wall");toggle("Mira","Mostrar círculo FOV","ring");number("Mira","FOV (pixels)","fov",30,400);number("Mira","Suavização (0.05 a 1)","smooth",0.05,1)
-toggle("ESP","Monstros","enemy");toggle("ESP","Chefões","boss");toggle("ESP","Sobreviventes / aliados","ally");toggle("ESP","Jogadores","players");toggle("ESP","Mostrar vida dos NPCs","health");toggle("ESP","Alerta de inimigos","alert");number("ESP","Distância máxima","range",30,700)
-toggle("Coleta","ESP de itens","items");toggle("Coleta","Combustível","fuel");toggle("Coleta","Munições","ammo");toggle("Coleta","Armas","weapons");toggle("Coleta","Cura","medical");toggle("Coleta","Sucata","scrap");toggle("Coleta","Outros / corpos","misc");toggle("Coleta","Auto coleta (teste)","collect");number("Coleta","Raio de coleta","collectRange",4,15)
-toggle("Caminhão","Localizar caminhão","truck");toggle("Caminhão","Postos e zonas seguras","places");toggle("Caminhão","Velocidade do veículo (teste)","vehicleSpeed");number("Caminhão","MaxSpeed do assento","vehicleMax",20,150)
+toggle("ESP","Monstros","enemy");toggle("ESP","Chefões","boss");toggle("ESP","Sobreviventes / aliados","ally");toggle("ESP","Jogadores","players");toggle("ESP","Mostrar vida dos NPCs","health");toggle("ESP","Alerta de inimigos","alert");number("ESP","Distância máxima","range",30,2000)
+toggle("Coleta","ESP de itens","items");toggle("Coleta","Combustível","fuel");toggle("Coleta","Munições","ammo");toggle("Coleta","Armas","weapons");toggle("Coleta","Cura","medical");toggle("Coleta","Sucata","scrap");toggle("Coleta","Outros itens","misc");toggle("Coleta","Corpos para combustível","corpse");toggle("Coleta","Auto coleta (teste)","collect");number("Coleta","Raio de coleta","collectRange",4,15);toggle("Coleta","Guardar na mochila (teste)","bag");toggle("Coleta","Vender no balcão (teste)","sell");toggle("Coleta","Puxar loot próximo (teste)","magnet");number("Coleta","Distância para puxar","magnetRange",5,30)
+toggle("Caminhão","Localizar caminhão","truck");toggle("Caminhão","Postos e zonas seguras","places");toggle("Caminhão","Velocidade do veículo (teste)","vehicleSpeed");number("Caminhão","Velocidade desejada","vehicleMax",20,150);toggle("Caminhão","Aceleração física (teste)","vehiclePhysics")
 toggle("Visual","Dia permanente (local)","day")
 local dragStart,dragPos,dragInput
 connect(top.InputBegan,function(i)
@@ -113,7 +113,7 @@ local bossWords={"ironback","stiltwalker","patient zero","patientzero","sand wor
 local allyWords={"survivor","crewmate","friendly","civilian","haskins","brannigan","bodine","calloway","vance"}
 local enemyWords={"zombie","alien","monster","enemy","hostile","infected","mutant","crawler","walker","creature","zumbi","monstro","inimigo"}
 local function itemType(n)
- if has(n,{"corpse","deadbody","dead body","alien body","specimen","cadaver","corpo"}) then return "misc" end
+ if has(n,{"corpse","deadbody","dead body","alien body","specimen","cadaver","corpo"}) then return "corpse" end
  if has(n,{"fuel","gascan","gas can","gasoline","jerrycan","jerry can","canister","combust","gasolina"}) then return "fuel" end
  if has(n,{"ammo","munic","bullet","shells","cartridge","rounds"}) then return "ammo" end
  if has(n,{"medkit","med kit","bandage","first aid","firstaid","curativo","healthkit","medical"}) then return "medical" end
@@ -121,7 +121,21 @@ local function itemType(n)
  if has(n,{"gun","pistol","rifle","shotgun","weapon","railgun","minigun","arma","pistola","espingarda","ak47"}) then return "weapons" end
  if has(n,{"food","water","loot","coin","money","cash","battery","itemdrop","pickupitem","dinheiro","comida"}) then return "misc" end
 end
-local prompts={}
+local prompts, itemPrompts, itemLabels, hiddenUntil, requiresPrompt={},{},{},{},{}
+local knownPrompts={}
+local lastPromptScan=0
+local function isCorpse(o) return has(o.Name,{"corpse","deadbody","dead body","cadaver","corpo"}) end
+local function excludedPart(o) return has(o.Name,{"ammobeltround","ammobelt","fuelcap","fueldrum","muzzle","barrelmesh","cartridgevisual","bulletmesh","viewmodel","shellcasing"}) end
+local function unavailable(o)
+ if o:GetAttribute("Collected")==true or o:GetAttribute("PickedUp")==true or o:GetAttribute("InBackpack")==true or o:GetAttribute("Stored")==true or o:GetAttribute("Taken")==true or o:GetAttribute("IsHeld")==true or o:GetAttribute("Equipped")==true then return true end
+ local p=o
+ while p and p~=Workspace do
+  if p:IsA("Tool") and p.Parent and p.Parent:IsA("Model") and actor(p.Parent) then return true end
+  if has(p.Name,{"viewmodel","inventory","backpack","helditem","equippeditem"}) then return true end
+  p=p.Parent
+ end
+ return false
+end
 local function contextName(o)
  local n=o.Name
  local p=o.Parent
@@ -129,7 +143,7 @@ local function contextName(o)
  return n
 end
 local function classifyActor(o)
- if o==me.Character then return end
+ if o==me.Character or isCorpse(o) then return end
  if Players:GetPlayerFromCharacter(o) then return "player" end
  local n=contextName(o)
  if has(o.Name,allyWords) or o:GetAttribute("Friendly")==true or o:GetAttribute("IsFriendly")==true then return "ally" end
@@ -137,65 +151,94 @@ local function classifyActor(o)
  if has(n,enemyWords) or o:GetAttribute("Hostile")==true or o:GetAttribute("IsEnemy")==true then return "enemy" end
  return "unknown"
 end
+local function itemRoot(p)
+ local o=p
+ if p:IsA("Attachment") then o=p.Parent end
+ if not o then return end
+ if o:IsA("Model") or o:IsA("Tool") then return o end
+ local t=o:FindFirstAncestorOfClass("Tool");if t then return t end
+ local m=o:FindFirstAncestorOfClass("Model")
+ if m and (isCorpse(m) or itemType(m.Name)) and not (actor(m) and not isCorpse(m)) then return m end
+ return o
+end
+local function actionType(prompt)
+ local a=prompt.ActionText:lower()
+ if a=="sell" or a=="vender" or has(a,{"sell all","sell loot","sell valuables","vender tudo","vender itens","vender saque"}) then return "sell" end
+ if has(a,{"store item","put in backpack","bag item","put in bag","put in sack","guardar","mochila","armazenar"}) then return "bag" end
+ if has(a,{"pick up","pickup","collect","take","grab","colet","pegar","recolher","salvage"}) then return "collect" end
+end
 local function consider(o)
- if not live then return end
+ if not live or not o.Parent then return end
  if o:IsA("Humanoid") then o=o.Parent;if not o then return end end
+ if excludedPart(o) then return end
+ if isCorpse(o) and (o:IsA("Model") or o:IsA("BasePart")) then candidates[o]="corpse";return end
  if actor(o) then candidates[o]="actor";return end
  if o:IsA("Model") and has(o.Name,bossWords) then candidates[o]="boss";return end
  if o:IsA("ProximityPrompt") then
-  local p=o.Parent;if p and p:IsA("Attachment") then p=p.Parent end
-  if p then
-   local action=o.ActionText:lower()
-   local n=o.ActionText.." "..o.ObjectText.." "..p.Name
-   local model=p:FindFirstAncestorOfClass("Model")
-   if model then n=n.." "..model.Name end
-   local pickup=has(action,{"pick up","pickup","collect","take","grab","colet","pegar","recolher","salvage"})
-   local category=itemType(n)
-   if pickup then
-    local item=(model and not actor(model) and itemType(model.Name)) and model or p
-    candidates[item]=category or "misc";prompts[o]=item
+  knownPrompts[o]=o.ActionText.."\n"..o.ObjectText
+  local p=o.Parent;local act=actionType(o)
+  if p and act then
+   local item=itemRoot(p)
+   if item and not excludedPart(item) then
+    local cat=isCorpse(item) and "corpse" or itemType(o.ObjectText.." "..item.Name) or "misc"
+    if act~="sell" then
+     if not actor(item) or isCorpse(item) then
+      candidates[item]=cat;itemPrompts[item]=o;requiresPrompt[item]=true
+      if o.ObjectText~="" then itemLabels[item]=o.ObjectText end
+     else return end
+    end
+    prompts[o]={item=item,act=act}
    end
   end
   return
  end
  if o:IsA("Model") then
   if has(o.Name,{"flatbed","playertruck","crewtruck","truck","caminhao","caminhão"}) then candidates[o]="truck";return end
-  if has(o.Name,{"gas-n-go","gasstation","gas station","safezone","safe zone","tradingpost","trading post","elder creek"}) then candidates[o]="place";return end
+  if has(o.Name,{"gas-n-go","gasstation","gas station","safezone","safe zone","tradingpost","trading post","elder creek","generalstore","general store","bank","banco","motel"}) then candidates[o]="place";return end
  end
  if o:IsA("Tool") or o:IsA("Model") or o:IsA("BasePart") then
   local t=itemType(o.Name)
-  if t or o:IsA("Tool") then candidates[o]=t or "misc" end
+  -- Bare decorative parts are not loot. Allow actual item roots and explicit prompts.
+  if o:IsA("Tool") or (t and o:IsA("Model")) or (t and o:IsA("BasePart") and (o.Parent:IsA("Folder") or o.Parent==Workspace)) then candidates[o]=t or "misc" end
  end
 end
 connect(Workspace.DescendantAdded,consider)
 local function clearMark(o)
  local m=marks[o];if m then m.h:Destroy();m.b:Destroy();marks[o]=nil end
 end
-connect(Workspace.DescendantRemoving,function(o) prompts[o]=nil;if candidates[o] then candidates[o]=nil;clearMark(o) end end)
+connect(Workspace.DescendantRemoving,function(o) knownPrompts[o]=nil;local data=prompts[o];if data then if itemPrompts[data.item]==o then itemPrompts[data.item]=nil;hiddenUntil[data.item]=os.clock()+3;clearMark(data.item) end;prompts[o]=nil end;if candidates[o] then candidates[o]=nil;itemPrompts[o]=nil;itemLabels[o]=nil;hiddenUntil[o]=nil;requiresPrompt[o]=nil;clearMark(o) end end)
 task.spawn(function()
  local all=Workspace:GetDescendants()
  for i,o in ipairs(all) do if not live then return end;consider(o);if i%500==0 then task.wait() end end
 end)
 local function kind(o,k)
- if k=="actor" then
+ if excludedPart(o) or unavailable(o) or (hiddenUntil[o] and hiddenUntil[o]>os.clock()) then return end
+ if isCorpse(o) then
+  local ancestor=o:FindFirstAncestorOfClass("Model");if ancestor and isCorpse(ancestor) then return end
+  local pr=itemPrompts[o];if requiresPrompt[o] and (not pr or not pr.Parent or not pr.Enabled) then return end
+  return "corpse"
+ end
+ if k=="actor" or actor(o) then
   local h=o:FindFirstChildOfClass("Humanoid")
-  if not h or h.Health<=0 then return end
+  if not h or h.Health<=0 or o:GetAttribute("Dead")==true or o:GetAttribute("IsDead")==true then return end
+  if h:GetState()==Enum.HumanoidStateType.Dead then return end
   return classifyActor(o)
  end
- if k=="boss" then return "boss" end
- if k=="truck" or k=="place" then return k end
+ if k=="boss" or k=="truck" or k=="place" then return k end
  local ancestor=o:FindFirstAncestorOfClass("Model")
  while ancestor do
-  if actor(ancestor) then return end
-  if candidates[ancestor] and candidates[ancestor]~=k and (candidates[ancestor]=="truck" or candidates[ancestor]=="boss") then return end
-  if candidates[ancestor]==k then return end
+  if isCorpse(ancestor) or actor(ancestor) or candidates[ancestor] then return end
   ancestor=ancestor:FindFirstAncestorOfClass("Model")
  end
- if actor(o) or (o:IsA("BasePart") and o:FindFirstAncestorOfClass("Tool")) then return end
+ if o:IsA("BasePart") and o:FindFirstAncestorOfClass("Tool") then return end
+ local pr=itemPrompts[o]
+ if requiresPrompt[o] and (not pr or not pr.Parent or not pr.Enabled) then return end
+ local p=anchor(o)
+ if p and p:IsA("BasePart") and p.Transparency>=1 and not pr then return end
  return k
 end
-local colors={enemy=Color3.fromRGB(255,82,82),boss=Color3.fromRGB(255,60,220),ally=Color3.fromRGB(89,255,130),unknown=Color3.fromRGB(220,220,220),player=Color3.fromRGB(87,205,255),fuel=Color3.fromRGB(255,145,45),ammo=Color3.fromRGB(255,230,65),weapons=Color3.fromRGB(180,100,255),medical=Color3.fromRGB(80,255,120),scrap=Color3.fromRGB(185,190,200),misc=Color3.fromRGB(255,217,74),truck=Color3.fromRGB(80,230,255),place=Color3.fromRGB(110,255,175)}
-local itemCategories={fuel=true,ammo=true,weapons=true,medical=true,scrap=true,misc=true}
+local colors={enemy=Color3.fromRGB(255,82,82),boss=Color3.fromRGB(255,60,220),ally=Color3.fromRGB(89,255,130),unknown=Color3.fromRGB(220,220,220),player=Color3.fromRGB(87,205,255),fuel=Color3.fromRGB(255,145,45),ammo=Color3.fromRGB(255,230,65),weapons=Color3.fromRGB(180,100,255),medical=Color3.fromRGB(80,255,120),scrap=Color3.fromRGB(185,190,200),misc=Color3.fromRGB(255,217,74),corpse=Color3.fromRGB(255,163,80),truck=Color3.fromRGB(80,230,255),place=Color3.fromRGB(110,255,175)}
+local itemCategories={fuel=true,ammo=true,weapons=true,medical=true,scrap=true,misc=true,corpse=true}
 local function visibleKind(k)
  if itemCategories[k] then return cfg.items and cfg[k] end
  if k=="player" then return cfg.players end
@@ -226,12 +269,21 @@ local function mark(o,p,k,d)
  local m=marks[o];local c=colors[k]
  if not m then
   local h=make("Highlight",{Adornee=o,FillTransparency=.8,OutlineTransparency=.1,DepthMode=Enum.HighlightDepthMode.AlwaysOnTop,FillColor=c,OutlineColor=c},Workspace)
-  local b=make("BillboardGui",{Adornee=p,Size=UDim2.fromOffset(170,32),StudsOffset=Vector3.new(0,2,0),AlwaysOnTop=true,MaxDistance=750},gui)
+  local b=make("BillboardGui",{Adornee=p,Size=UDim2.fromOffset(170,32),StudsOffset=Vector3.new(0,2,0),AlwaysOnTop=true,MaxDistance=2000},gui)
   local t=make("TextLabel",{Size=UDim2.fromScale(1,1),BackgroundTransparency=1,TextColor3=c,TextStrokeTransparency=.2,TextSize=12,Font=Enum.Font.GothamBold},b)
   m={h=h,b=b,t=t};marks[o]=m
  end
  m.b.Adornee=p;m.h.FillColor=c;m.h.OutlineColor=c;m.t.TextColor3=c
- local h=o:FindFirstChildOfClass("Humanoid");local hp=cfg.health and h and (" | HP "..math.floor(h.Health)) or "";local fuel=k=="truck" and fuelReading(o);m.t.Text=o.Name.." ["..math.floor(d).."]"..hp..(fuel and (" | "..fuel.."%") or "")
+ local h=o:FindFirstChildOfClass("Humanoid")
+ local hp=cfg.health and h and (k=="enemy" or k=="boss" or k=="ally" or k=="player") and (" | HP "..math.floor(h.Health)) or ""
+ local fuel=k=="truck" and fuelReading(o)
+ local labels={corpse="Corpo / combustível",fuel="Combustível",ammo="Munição",weapons="Arma",medical="Cura",scrap="Sucata",misc="Item",truck="Caminhão"}
+ local label=labels[k] or o.Name
+ local display=o:GetAttribute("DisplayName") or o:GetAttribute("ItemName") or itemLabels[o]
+ if k~="corpse" and type(display)=="string" and display~="" and display:lower()~="loot" then label=display
+ elseif k=="enemy" and has(o.Name,{"zombie","zumbi"}) then label="Zumbi"
+ elseif k=="misc" and o.Name:lower()~="loot" then label=o.Name end
+ m.t.Text=label.." ["..math.floor(d).."]"..hp..(fuel and (" | "..fuel.."%") or "")
 end
 local targets={}
 local frameTime=0
@@ -239,10 +291,21 @@ local staminaState="OFF"
 local vehicleState="OFF"
 local activeSeat,savedMaxSpeed
 local lastCollect=0
+local collectState="OFF"
+local bagUsed,bagCap=nil,nil
+local lastMagnet=0
 local pendingPrompt=nil
 local function refresh()
+ if os.clock()-lastPromptScan>1 then
+  lastPromptScan=os.clock()
+  for p,signature in pairs(knownPrompts) do
+   if not p.Parent then knownPrompts[p]=nil
+   elseif signature~=p.ActionText.."\n"..p.ObjectText then consider(p) end
+  end
+ end
  local cam=Workspace.CurrentCamera;if not cam then return end
- local origin=cam.CFrame.Position
+ local root=me.Character and me.Character:FindFirstChild("HumanoidRootPart")
+ local origin=root and root.Position or cam.CFrame.Position
  local shown,found={},{}
  local nearEnemy=math.huge;local fuel=nil
  targets={}
@@ -259,9 +322,15 @@ local function refresh()
   end
  end
  table.sort(found,function(a,b) return a.d<b.d end)
- for i=1,math.min(28,#found) do local v=found[i];shown[v.o]=true;mark(v.o,v.p,v.k,v.d) end
+ local shownCount=0;local count={actors=0,items=0,places=0}
+ for _,v in ipairs(found) do
+  local group=itemCategories[v.k] and "items" or ((v.k=="truck" or v.k=="place") and "places" or "actors")
+  local cap=group=="items" and 15 or (group=="actors" and 12 or 4)
+  if count[group]<cap then shown[v.o]=true;mark(v.o,v.p,v.k,v.d);count[group]=count[group]+1;shownCount=shownCount+1 end
+ end
  for o in pairs(marks) do if not shown[o] then clearMark(o) end end
- status.Text="Alvos: "..#targets.." | ESP: "..math.min(28,#found).." | Stamina: "..staminaState
+ status.Text="Alvos: "..#targets.." | ESP: "..shownCount..(bagCap and (" | Mochila: "..bagUsed.."/"..bagCap) or "")
+ if cfg.collect or cfg.bag or cfg.sell or cfg.magnet then status.Text=status.Text.." | "..collectState elseif cfg.stamina then status.Text=status.Text.." | Stamina: "..staminaState end
  if cfg.alert and nearEnemy<35 then status.Text="PERIGO: inimigo a "..math.floor(nearEnemy).." studs";status.TextColor3=colors.enemy
  elseif cfg.truck and fuel and fuel<20 then status.Text="COMBUSTÍVEL BAIXO: "..fuel.."%";status.TextColor3=colors.fuel
  elseif cfg.vehicleSpeed then status.Text=status.Text.." | Veículo: "..vehicleState;status.TextColor3=white
@@ -298,36 +367,72 @@ local function updateExperimental()
    end
   end
  end
- if cfg.collect and char and not seat and not pendingPrompt and os.clock()-lastCollect>1 then
+ bagUsed=numeric(me,{"BackpackCount","BagCount","InventoryCount"}) or (char and numeric(char,{"BackpackCount","BagCount","InventoryCount"}))
+ bagCap=numeric(me,{"BackpackCapacity","BagCapacity","MaxBackpackSlots"}) or (char and numeric(char,{"BackpackCapacity","BagCapacity","MaxBackpackSlots"}))
+ if not bagUsed or not bagCap then bagUsed=nil;bagCap=nil end
+ collectState=(cfg.collect or cfg.bag or cfg.sell or cfg.magnet) and "buscando" or "OFF"
+ if (cfg.collect or cfg.bag or cfg.sell) and char and not seat and not pendingPrompt and os.clock()-lastCollect>1 then
   local root=char:FindFirstChild("HumanoidRootPart")
   local best,dist=nil,cfg.collectRange
   if root then
-   for prompt,item in pairs(prompts) do
+   for prompt,data in pairs(prompts) do
+    local item,act=data.item,actionType(prompt)
     if not prompt.Parent or not item.Parent then prompts[prompt]=nil
-    elseif prompt.Enabled and cfg[candidates[item] or "misc"] and not item:IsDescendantOf(char) then
+    elseif prompt.Enabled and act and
+      ((act=="collect" and cfg.collect and itemCategories[kind(item,candidates[item] or "misc")] and cfg[kind(item,candidates[item] or "misc")]) or
+       (act=="bag" and cfg.bag and (not bagCap or bagUsed<bagCap) and itemCategories[kind(item,candidates[item] or "misc")] and cfg[kind(item,candidates[item] or "misc")]) or
+       (act=="sell" and cfg.sell)) then
      local p=prompt.Parent
      if p:IsA("Attachment") then p=p.Parent end
      if p and p:IsA("BasePart") then
       local d=(p.Position-root.Position).Magnitude
       if d<=prompt.MaxActivationDistance and d<dist then
        local params=RaycastParams.new()
-       params.FilterType=Enum.RaycastFilterType.Exclude;params.FilterDescendantsInstances={char,p}
+       params.FilterType=Enum.RaycastFilterType.Exclude;params.FilterDescendantsInstances={char}
        local hit=prompt.RequiresLineOfSight and Workspace:Raycast(root.Position,p.Position-root.Position,params)
-       if not hit or hit.Instance:IsDescendantOf(item) then best=prompt;dist=d end
+       if not hit or hit.Instance==p or hit.Instance==item or hit.Instance:IsDescendantOf(item) then best=prompt;dist=d end
       end
      end
     end
    end
   end
   if best then
-   lastCollect=os.clock();pendingPrompt=best
+   lastCollect=os.clock();pendingPrompt=best;collectState="interagindo"
    pcall(function() best:InputHoldBegin() end)
    task.delay(math.clamp(best.HoldDuration+.1,.1,5),function()
     if pendingPrompt==best then pcall(function() best:InputHoldEnd() end);pendingPrompt=nil end
    end)
+  elseif cfg.bag and bagCap and bagUsed>=bagCap then collectState="mochila cheia" end
+ end
+ if not (cfg.collect or cfg.bag or cfg.sell) and pendingPrompt then pcall(function() pendingPrompt:InputHoldEnd() end);pendingPrompt=nil end
+ if cfg.magnet and char and not seat and os.clock()-lastMagnet>1 then
+  lastMagnet=os.clock()
+  local root=char:FindFirstChild("HumanoidRootPart")
+  local best,dist=nil,cfg.magnetRange
+  if root and (not bagCap or bagUsed<bagCap) then
+   for item,pr in pairs(itemPrompts) do
+    if item.Parent and pr.Parent and pr.Enabled and actionType(pr)~="sell" then
+     local k=kind(item,candidates[item] or "misc")
+     local p=k and itemCategories[k] and cfg[k] and anchor(item)
+     if p and p:IsA("BasePart") and not p.Anchored and not p:IsDescendantOf(char) then
+      local d=(p.Position-root.Position).Magnitude
+      if d>4 and d<dist then
+       local rr=RaycastParams.new();rr.FilterType=Enum.RaycastFilterType.Exclude;rr.FilterDescendantsInstances={char,item}
+       if not Workspace:Raycast(p.Position,root.Position-p.Position,rr) then best=p;dist=d end
+      end
+     end
+    end
+   end
+   if best then
+    local delta=root.Position-best.Position
+    local flat=Vector3.new(delta.X,0,delta.Z)
+    if flat.Magnitude>1 then
+     pcall(function() best.AssemblyLinearVelocity=flat.Unit*math.min(18,flat.Magnitude*2)+Vector3.new(0,1,0) end)
+     collectState="puxando local"
+    end
+   end
   end
  end
- if not cfg.collect and pendingPrompt then pcall(function() pendingPrompt:InputHoldEnd() end);pendingPrompt=nil end
 end
 connect(Run.Heartbeat,function(dt)
  if cfg.speedOn then
@@ -337,6 +442,35 @@ connect(Run.Heartbeat,function(dt)
    if h.WalkSpeed~=cfg.speed then h.WalkSpeed=cfg.speed end
   end
  else restoreSpeed() end
+ local h=humanoid()
+ local char=me.Character
+ if cfg.speedPhysics and h and char and not h.SeatPart and h.Health>0 then
+  local root=char:FindFirstChild("HumanoidRootPart")
+  local dir=h.MoveDirection
+  if root and dir.Magnitude>.05 and not root.Anchored then
+   local flat=Vector3.new(dir.X,0,dir.Z)
+   local v=root.AssemblyLinearVelocity
+   if flat.Magnitude>.05 then
+    local wish=flat.Unit*cfg.speed
+    local rr=RaycastParams.new();rr.FilterType=Enum.RaycastFilterType.Exclude;rr.FilterDescendantsInstances={char}
+    if not Workspace:Raycast(root.Position,wish.Unit*3,rr) then
+     pcall(function() root.AssemblyLinearVelocity=Vector3.new(wish.X,v.Y,wish.Z) end)
+    end
+   end
+  end
+ end
+ if cfg.vehiclePhysics and h and h.SeatPart and h.SeatPart:IsA("VehicleSeat") then
+  local seat=h.SeatPart
+  local throttle=seat.ThrottleFloat
+  if throttle>.1 and not seat.Anchored then
+   local v=seat.AssemblyLinearVelocity
+   local flat=Vector3.new(v.X,0,v.Z)
+   if flat.Magnitude>4 and flat.Magnitude<cfg.vehicleMax then
+    local nextSpeed=math.min(cfg.vehicleMax,flat.Magnitude+math.min(dt,.05)*12)
+    pcall(function() seat.AssemblyLinearVelocity=flat.Unit*nextSpeed+Vector3.new(0,v.Y,0) end)
+   end
+  end
+ end
  if cfg.day then
   if not savedLighting then savedLighting={};for _,k in ipairs(lightKeys) do savedLighting[k]=Lighting[k] end end
   Lighting.ClockTime=12;Lighting.Brightness=2;Lighting.Ambient=Color3.fromRGB(160,160,160);Lighting.OutdoorAmbient=Color3.fromRGB(170,170,170);Lighting.FogEnd=100000
@@ -355,7 +489,8 @@ Run:BindToRenderStep(BIND,Enum.RenderPriority.Camera.Value+1,function(dt)
  for _,o in ipairs(targets) do
   local h=o:FindFirstChildOfClass("Humanoid")
   local p=(cfg.head and o:FindFirstChild("Head")) or anchor(o)
-  if (not h or h.Health>0) and p and p:IsA("BasePart") and o:IsDescendantOf(Workspace) then
+  local k=kind(o,candidates[o] or "actor")
+  if (k=="enemy" or k=="boss" or (k=="unknown" and cfg.unknown)) and (not h or h.Health>0) and p and p:IsA("BasePart") and o:IsDescendantOf(Workspace) then
    local v,on=cam:WorldToViewportPoint(p.Position)
    if on and v.Z>0 then
     local d=(Vector2.new(v.X,v.Y)-center).Magnitude
