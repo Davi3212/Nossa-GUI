@@ -8,7 +8,7 @@ local pg = lp:WaitForChild("PlayerGui")
 local old = pg:FindFirstChild("DoublexJailbreakESPV1")
 if old then
     local stop = old:FindFirstChild("Stop")
-    if stop and stop:IsA("BindableEvent") then stop:Fire() end
+    if stop and stop:IsA("BindableEvent") then stop:Fire(); task.wait() end
     if old.Parent then old:Destroy() end
 end
 
@@ -130,7 +130,7 @@ local function update()
             local color=teamColor(p)
             if opts.highlight then
                 if not m.highlight then
-                    m.highlight=new("Highlight",gui,{
+                    m.highlight=new("Highlight",c,{
                         Adornee=c,DepthMode=Enum.HighlightDepthMode.AlwaysOnTop,
                         FillTransparency=0.82,OutlineTransparency=0
                     })
@@ -142,7 +142,7 @@ local function update()
             if showText then
                 local head=c:FindFirstChild("Head") or root
                 if not m.bill then
-                    m.bill=new("BillboardGui",gui,{
+                    m.bill=new("BillboardGui",pg,{
                         Adornee=head,AlwaysOnTop=true,Size=UDim2.fromOffset(190,65),
                         StudsOffset=Vector3.new(0,2.4,0),MaxDistance=2000
                     })
