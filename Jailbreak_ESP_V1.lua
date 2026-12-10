@@ -1,7 +1,8 @@
--- Doublex Hub | Jailbreak ESP V1.1
+-- Doublex Hub | Jailbreak ESP V1.2
 -- Todos os recursos iniciam DESLIGADOS.
 local Players = game:GetService("Players")
 local UIS = game:GetService("UserInputService")
+local RunService = game:GetService("RunService")
 local lp = Players.LocalPlayer
 local pg = lp:WaitForChild("PlayerGui")
 
@@ -14,9 +15,10 @@ end
 
 local opts = {
     highlight = false, name = false, distance = false,
-    health = false, team = false, enemies = false
+    health = false, team = false, enemies = false, offscreen = false
 }
 local running, closed, generation = false, false, 0
+local renderConn
 local marks, connections, buttons = {}, {}, {}
 local purple = Color3.fromRGB(151, 91, 255)
 local white = Color3.fromRGB(235, 231, 249)
@@ -38,6 +40,11 @@ end
 local gui = new("ScreenGui", pg, {
     Name = "DoublexJailbreakESPV1", ResetOnSpawn = false,
     DisplayOrder = 100, ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+})
+if pg:FindFirstChild("DoublexESPOverlay") then pg.DoublexESPOverlay:Destroy() end
+local overlay = new("ScreenGui",pg,{
+    Name="DoublexESPOverlay",ResetOnSpawn=false,IgnoreGuiInset=true,
+    DisplayOrder=99,ZIndexBehavior=Enum.ZIndexBehavior.Sibling
 })
 local stop = new("BindableEvent", gui, {Name = "Stop"})
 local frame = new("Frame", gui, {
@@ -73,7 +80,7 @@ bubble.Visible=false
 corner(bubble,26)
 local subtitle=new("TextLabel",frame,{
     Position=UDim2.fromOffset(12,49),Size=UDim2.new(1,-24,0,22),
-    BackgroundTransparency=1,Text="ESP V1.1  •  Jogadores",TextColor3=purple,
+    BackgroundTransparency=1,Text="ESP V1.2  •  Jogadores",TextColor3=purple,
     Font=Enum.Font.GothamBold,TextSize=13,TextXAlignment=Enum.TextXAlignment.Left
 })
 local list={
@@ -82,7 +89,8 @@ local list={
     {"distance","Distância"},
     {"health","Vida"},
     {"team","Cores dos times"},
-    {"enemies","Somente outros times"}
+    {"enemies","Somente outros times"},
+    {"offscreen","Marcadores fora da tela"}
 }
 local status=new("TextLabel",frame,{
     Position=UDim2.fromOffset(12,306),Size=UDim2.new(1,-24,0,22),
@@ -94,14 +102,14 @@ local function destroyMark(p)
     local m=marks[p]
     if not m then return end
     if m.highlight then m.highlight:Destroy() end
-    if m.bill then m.bill:Destroy() end
+    if m.label then m.label:Destroy() end
     marks[p]=nil
 end
 local function clearMarks()
     for p in pairs(marks) do destroyMark(p) end
 end
 local function hasVisual()
-    return opts.highlight or opts.name or opts.distance or opts.health
+    return opts.highlight or opts.name or opts.distance or opts.health or opts.offscreen
 end
 local function teamColor(p)
     if not opts.team or not p.Team then return purple end
@@ -111,23 +119,37 @@ local function teamColor(p)
     if string.find(n,"criminal",1,true) then return Color3.fromRGB(255,63,83) end
     return p.TeamColor.Color
 end
+local function validPart(part)
+    return part and part:IsA("BasePart") and part:IsDescendantOf(workspace)
+end
+local function anchorFor(c,hum)
+    if not c then return nil end
+    local seat=hum and hum.SeatPart
+    if validPart(seat) then return seat,4.5 end
+    local parts={c:FindFirstChild("Head"),c:FindFirstChild("HumanoidRootPart"),c.PrimaryPart,c:FindFirstChildWhichIsA("BasePart")}
+    for i=1,4 do
+        if validPart(parts[i]) then return parts[i],i==1 and 2.2 or 4 end
+    end
+    return nil
+end
 local function update()
     local myChar=lp.Character
     local myRoot=myChar and myChar:FindFirstChild("HumanoidRootPart")
-    local showText=opts.name or opts.distance or opts.health
     local current={}
     local count,total=0,0
     for _,p in ipairs(Players:GetPlayers()) do
         local c=p.Character
-        local root=c and (c:FindFirstChild("HumanoidRootPart") or c.PrimaryPart or c:FindFirstChild("Head") or c:FindFirstChildWhichIsA("BasePart"))
         local hum=c and c:FindFirstChildOfClass("Humanoid")
+        local anchor,offset=anchorFor(c,hum)
         local sameTeam=lp.Team~=nil and p.Team==lp.Team
         if p~=lp and not (opts.enemies and sameTeam) then total=total+1 end
-        if p~=lp and root and root:IsA("BasePart") and root:IsDescendantOf(workspace) and (not hum or hum.Health>0) and not (opts.enemies and sameTeam) then
+        if p~=lp and anchor and (not hum or hum.Health>0) and not (opts.enemies and sameTeam) then
             current[p]=true
             local m=marks[p]
             if m and m.character~=c then destroyMark(p); m=nil end
             if not m then m={character=c}; marks[p]=m end
+            m.anchor=anchor
+            m.offset=offset
             local color=teamColor(p)
             if opts.highlight then
                 if not m.highlight then
@@ -140,45 +162,79 @@ local function update()
                 m.highlight.OutlineColor=color
             elseif m.highlight then m.highlight:Destroy(); m.highlight=nil end
 
-            local d=myRoot and math.floor((myRoot.Position-root.Position).Magnitude+0.5)
-            local farMarker=opts.highlight and d and d>1000
-            if showText or farMarker then
-                local head=c:FindFirstChild("Head") or root
-                if not m.bill then
-                    m.bill=new("BillboardGui",pg,{
-                        Adornee=head,AlwaysOnTop=true,Size=UDim2.fromOffset(190,65),
-                        StudsOffset=Vector3.new(0,2.4,0),MaxDistance=0
-                    })
-                    m.label=new("TextLabel",m.bill,{
-                        Size=UDim2.fromScale(1,1),BackgroundTransparency=1,
-                        Font=Enum.Font.GothamBold,TextSize=13,TextStrokeTransparency=0.15,
-                        TextYAlignment=Enum.TextYAlignment.Center
-                    })
-                end
-                m.bill.Adornee=head
-                local lines={}
-                if farMarker and not showText then table.insert(lines,"●") end
-                if opts.name then table.insert(lines,p.Name) end
-                if opts.distance then
-                    table.insert(lines,d and (tostring(d).." studs") or "Distância: —")
-                end
-                if opts.health then
-                    table.insert(lines,hum and string.format("Vida: %d/%d",math.ceil(hum.Health),math.ceil(hum.MaxHealth)) or "Vida: —")
-                end
-                m.label.Text=table.concat(lines,"\n")
-                m.label.TextColor3=color
-            elseif m.bill then m.bill:Destroy(); m.bill=nil; m.label=nil end
+            if not m.label then
+                m.label=new("TextLabel",overlay,{
+                    Name="DXPlayer_"..p.UserId,
+                    AnchorPoint=Vector2.new(0.5,0.5),
+                    Size=UDim2.fromOffset(162,48),BackgroundColor3=Color3.fromRGB(18,13,26),
+                    BackgroundTransparency=0.4,BorderSizePixel=0,
+                    Font=Enum.Font.GothamBold,TextSize=13,TextStrokeTransparency=0.1,
+                    Visible=false,TextYAlignment=Enum.TextYAlignment.Center
+                })
+                corner(m.label,5)
+            end
+            local lines={}
+            if opts.name then table.insert(lines,p.Name) end
+            if opts.distance then
+                local d=validPart(myRoot) and math.floor((myRoot.Position-anchor.Position).Magnitude+0.5)
+                table.insert(lines,d and (tostring(d).." studs") or "Distância: —")
+            end
+            if opts.health then
+                table.insert(lines,hum and string.format("Vida: %d/%d",math.ceil(hum.Health),math.ceil(hum.MaxHealth)) or "Vida: —")
+            end
+            m.dotOnly=#lines==0
+            if m.dotOnly then table.insert(lines,"●") end
+            m.label.Text=table.concat(lines,"\n")
+            m.label.TextColor3=color
+            m.label.Size=UDim2.fromOffset(m.dotOnly and 24 or 162,math.max(22,#lines*16+4))
             count=count+1
         end
     end
     for p in pairs(marks) do if not current[p] then destroyMark(p) end end
     status.Text="ESP ligado  •  "..count.."/"..total.." carregados"
 end
+local function render()
+    local camera=workspace.CurrentCamera
+    if not camera then return end
+    local v=camera.ViewportSize
+    if v.X<10 or v.Y<10 then return end
+    for _,m in pairs(marks) do
+        local label=m.label
+        if label then
+            if not validPart(m.anchor) then
+                label.Visible=false
+            else
+                local worldPos=m.anchor.Position+Vector3.new(0,m.offset,0)
+                local point,onScreen=camera:WorldToViewportPoint(worldPos)
+                local marginX=math.min(v.X*0.45,m.dotOnly and 16 or 84)
+                local marginY=math.min(v.Y*0.45,math.max(16,label.AbsoluteSize.Y*0.5+6))
+                local x,y=point.X,point.Y
+                if onScreen and point.Z>0 and (not m.dotOnly or opts.highlight) then
+                    label.Position=UDim2.fromOffset(math.clamp(x,marginX,v.X-marginX),math.clamp(y,marginY,v.Y-marginY))
+                    label.Visible=true
+                elseif opts.offscreen and (not onScreen or point.Z<=0) then
+                    local dx,dy=x-v.X*0.5,y-v.Y*0.5
+                    if point.Z<=0 then
+                        local localPos=camera.CFrame:PointToObjectSpace(worldPos)
+                        dx,dy=localPos.X,-localPos.Y
+                    end
+                    if math.abs(dx)+math.abs(dy)<0.01 then dy=1 end
+                    local scale=math.min((v.X*0.5-marginX)/math.max(math.abs(dx),0.001),(v.Y*0.5-marginY)/math.max(math.abs(dy),0.001))
+                    label.Position=UDim2.fromOffset(v.X*0.5+dx*scale,v.Y*0.5+dy*scale)
+                    label.Visible=true
+                else
+                    label.Visible=false
+                end
+            end
+        end
+    end
+end
 local function refresh()
     if closed then return end
     if not hasVisual() then
         generation=generation+1
         running=false
+        if renderConn then renderConn:Disconnect(); renderConn=nil end
         clearMarks()
         status.Text="ESP desligado"
         return
@@ -186,6 +242,7 @@ local function refresh()
     update()
     if running then return end
     running=true
+    renderConn=RunService.RenderStepped:Connect(render)
     generation=generation+1
     local token=generation
     task.spawn(function()
@@ -198,7 +255,7 @@ local function refresh()
 end
 for i,entry in ipairs(list) do
     local key,label=entry[1],entry[2]
-    local row=button(frame,label.."  [OFF]",UDim2.fromOffset(12,78+(i-1)*37),UDim2.new(1,-24,0,32))
+    local row=button(frame,label.."  [OFF]",UDim2.fromOffset(12,77+(i-1)*32),UDim2.new(1,-24,0,29))
     row.TextXAlignment=Enum.TextXAlignment.Left
     new("UIPadding",row,{PaddingLeft=UDim.new(0,11)})
     row.BackgroundColor3=Color3.fromRGB(43,36,59)
@@ -237,7 +294,9 @@ local function cleanup()
     if closed then return end
     closed=true; running=false; generation=generation+1
     for k in pairs(opts) do opts[k]=false end
+    if renderConn then renderConn:Disconnect(); renderConn=nil end
     clearMarks()
+    if overlay.Parent then overlay:Destroy() end
     for _,c in ipairs(connections) do c:Disconnect() end
     if gui.Parent then gui:Destroy() end
 end
