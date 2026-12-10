@@ -1,4 +1,4 @@
--- Doublex Hub | Jailbreak ESP V1
+-- Doublex Hub | Jailbreak ESP V1.1
 -- Todos os recursos iniciam DESLIGADOS.
 local Players = game:GetService("Players")
 local UIS = game:GetService("UserInputService")
@@ -73,7 +73,7 @@ bubble.Visible=false
 corner(bubble,26)
 local subtitle=new("TextLabel",frame,{
     Position=UDim2.fromOffset(12,49),Size=UDim2.new(1,-24,0,22),
-    BackgroundTransparency=1,Text="ESP V1  •  Jogadores",TextColor3=purple,
+    BackgroundTransparency=1,Text="ESP V1.1  •  Jogadores",TextColor3=purple,
     Font=Enum.Font.GothamBold,TextSize=13,TextXAlignment=Enum.TextXAlignment.Left
 })
 local list={
@@ -116,13 +116,14 @@ local function update()
     local myRoot=myChar and myChar:FindFirstChild("HumanoidRootPart")
     local showText=opts.name or opts.distance or opts.health
     local current={}
-    local count=0
+    local count,total=0,0
     for _,p in ipairs(Players:GetPlayers()) do
         local c=p.Character
-        local root=c and c:FindFirstChild("HumanoidRootPart")
+        local root=c and (c:FindFirstChild("HumanoidRootPart") or c.PrimaryPart or c:FindFirstChild("Head") or c:FindFirstChildWhichIsA("BasePart"))
         local hum=c and c:FindFirstChildOfClass("Humanoid")
         local sameTeam=lp.Team~=nil and p.Team==lp.Team
-        if p~=lp and root and hum and hum.Health>0 and not (opts.enemies and sameTeam) then
+        if p~=lp and not (opts.enemies and sameTeam) then total=total+1 end
+        if p~=lp and root and root:IsA("BasePart") and root:IsDescendantOf(workspace) and (not hum or hum.Health>0) and not (opts.enemies and sameTeam) then
             current[p]=true
             local m=marks[p]
             if m and m.character~=c then destroyMark(p); m=nil end
@@ -139,12 +140,14 @@ local function update()
                 m.highlight.OutlineColor=color
             elseif m.highlight then m.highlight:Destroy(); m.highlight=nil end
 
-            if showText then
+            local d=myRoot and math.floor((myRoot.Position-root.Position).Magnitude+0.5)
+            local farMarker=opts.highlight and d and d>1000
+            if showText or farMarker then
                 local head=c:FindFirstChild("Head") or root
                 if not m.bill then
                     m.bill=new("BillboardGui",pg,{
                         Adornee=head,AlwaysOnTop=true,Size=UDim2.fromOffset(190,65),
-                        StudsOffset=Vector3.new(0,2.4,0),MaxDistance=2000
+                        StudsOffset=Vector3.new(0,2.4,0),MaxDistance=0
                     })
                     m.label=new("TextLabel",m.bill,{
                         Size=UDim2.fromScale(1,1),BackgroundTransparency=1,
@@ -154,13 +157,13 @@ local function update()
                 end
                 m.bill.Adornee=head
                 local lines={}
+                if farMarker and not showText then table.insert(lines,"●") end
                 if opts.name then table.insert(lines,p.Name) end
                 if opts.distance then
-                    local d=myRoot and math.floor((myRoot.Position-root.Position).Magnitude+0.5)
                     table.insert(lines,d and (tostring(d).." studs") or "Distância: —")
                 end
                 if opts.health then
-                    table.insert(lines,string.format("Vida: %d/%d",math.ceil(hum.Health),math.ceil(hum.MaxHealth)))
+                    table.insert(lines,hum and string.format("Vida: %d/%d",math.ceil(hum.Health),math.ceil(hum.MaxHealth)) or "Vida: —")
                 end
                 m.label.Text=table.concat(lines,"\n")
                 m.label.TextColor3=color
@@ -169,7 +172,7 @@ local function update()
         end
     end
     for p in pairs(marks) do if not current[p] then destroyMark(p) end end
-    status.Text="ESP ligado  •  "..count.." jogadores"
+    status.Text="ESP ligado  •  "..count.."/"..total.." carregados"
 end
 local function refresh()
     if closed then return end
