@@ -1,4 +1,4 @@
--- Doublex Hub | Jailbreak V1.4 - Jogadores, Veiculos e Movimento
+-- Doublex Hub | Jailbreak V1.5 - ESP e Player
 -- Todos os recursos iniciam DESLIGADOS.
 local Players = game:GetService("Players")
 local UIS = game:GetService("UserInputService")
@@ -64,7 +64,7 @@ local header = new("Frame",frame,{
 corner(header,12)
 local title = new("TextLabel",header,{
     Position=UDim2.fromOffset(12,0),Size=UDim2.new(1,-92,1,0),
-    BackgroundTransparency=1,Text="DOUBLEX | Jailbreak 1.4",TextColor3=white,
+    BackgroundTransparency=1,Text="DOUBLEX | Jailbreak 1.5",TextColor3=white,
     TextSize=14,Font=Enum.Font.GothamBold,TextXAlignment=Enum.TextXAlignment.Left
 })
 local function button(parent,text,pos,size)
@@ -81,9 +81,11 @@ close.BackgroundColor3=Color3.fromRGB(148,45,67)
 local bubble=button(gui,"DX",UDim2.new(0,12,0.42,0),UDim2.fromOffset(52,52))
 bubble.Visible=false
 corner(bubble,26)
-local playerTab=button(frame,"Jogadores",UDim2.fromOffset(12,49),UDim2.fromOffset(86,24))
-local vehicleTab=button(frame,"Veículos",UDim2.fromOffset(103,49),UDim2.fromOffset(86,24))
-local movementTab=button(frame,"Movimento",UDim2.fromOffset(194,49),UDim2.fromOffset(86,24))
+local espTab=button(frame,"ESP",UDim2.fromOffset(12,49),UDim2.fromOffset(132,25))
+local movementTab=button(frame,"Player",UDim2.fromOffset(148,49),UDim2.fromOffset(132,25))
+local playerTab=button(frame,"Jogadores",UDim2.fromOffset(12,78),UDim2.fromOffset(132,23))
+local vehicleTab=button(frame,"Veículos",UDim2.fromOffset(148,78),UDim2.fromOffset(132,23))
+local lastESP="players"
 local movementStatusText="Movimento desligado"
 local activeTab="players"
 local playerStatusText,vehicleStatusText="ESP desligado","Veículos desligado"
@@ -468,7 +470,7 @@ end
 local function buildRows(entries,tab)
     for i,entry in ipairs(entries) do
         local key,label=entry[1],entry[2]
-        local row=button(frame,label.."  [OFF]",UDim2.fromOffset(12,77+(i-1)*32),UDim2.new(1,-24,0,29))
+        local row=button(frame,label.."  [OFF]",UDim2.fromOffset(12,105+(i-1)*28),UDim2.new(1,-24,0,25))
         row.TextXAlignment=Enum.TextXAlignment.Left
         new("UIPadding",row,{PaddingLeft=UDim.new(0,11)})
         row.BackgroundColor3=Color3.fromRGB(43,36,59)
@@ -610,6 +612,11 @@ listen(lp.CharacterAdded,function(c)
 end)
 local function switchTab(tab)
     activeTab=tab
+    local isESP=tab=="players" or tab=="vehicles"
+    if isESP then lastESP=tab end
+    playerTab.Visible=isESP
+    vehicleTab.Visible=isESP
+    espTab.BackgroundColor3=isESP and Color3.fromRGB(112,67,200) or Color3.fromRGB(43,36,59)
     for _,entry in ipairs(list) do buttons[entry[1]].Visible=tab=="players" end
     for _,entry in ipairs(vehicleList) do buttons[entry[1]].Visible=tab=="vehicles" end
     for _,control in ipairs(movementControls) do control.Visible=tab=="movement" end
@@ -618,6 +625,7 @@ local function switchTab(tab)
     movementTab.BackgroundColor3=tab=="movement" and Color3.fromRGB(112,67,200) or Color3.fromRGB(43,36,59)
     showStatus()
 end
+listen(espTab.Activated,function() switchTab(lastESP) end)
 listen(playerTab.Activated,function() switchTab("players") end)
 listen(vehicleTab.Activated,function() switchTab("vehicles") end)
 listen(movementTab.Activated,function() switchTab("movement") end)
