@@ -1,4 +1,4 @@
--- Doublex Hub | Jailbreak V1.5 - ESP e Player
+-- Doublex Hub | Jailbreak V1.6 - ESP, Player e Combate
 -- Todos os recursos iniciam DESLIGADOS.
 local Players = game:GetService("Players")
 local UIS = game:GetService("UserInputService")
@@ -18,7 +18,8 @@ local opts = {
     health = false, team = false, enemies = false, offscreen = false,
     vAll=false, vName=false, vDistance=false, vStatus=false,
     vHighlight=false, vFree=false, vOffscreen=false,
-    speed=false, jump=false, infiniteJump=false
+    speed=false, jump=false, infiniteJump=false,
+    aim=false, aimFov=false, aimTeam=false, aimWall=false
 }
 local running, closed, generation = false, false, 0
 local renderConn
@@ -64,7 +65,7 @@ local header = new("Frame",frame,{
 corner(header,12)
 local title = new("TextLabel",header,{
     Position=UDim2.fromOffset(12,0),Size=UDim2.new(1,-92,1,0),
-    BackgroundTransparency=1,Text="DOUBLEX | Jailbreak 1.5",TextColor3=white,
+    BackgroundTransparency=1,Text="DOUBLEX | Jailbreak 1.6",TextColor3=white,
     TextSize=14,Font=Enum.Font.GothamBold,TextXAlignment=Enum.TextXAlignment.Left
 })
 local function button(parent,text,pos,size)
@@ -81,8 +82,10 @@ close.BackgroundColor3=Color3.fromRGB(148,45,67)
 local bubble=button(gui,"DX",UDim2.new(0,12,0.42,0),UDim2.fromOffset(52,52))
 bubble.Visible=false
 corner(bubble,26)
-local espTab=button(frame,"ESP",UDim2.fromOffset(12,49),UDim2.fromOffset(132,25))
-local movementTab=button(frame,"Player",UDim2.fromOffset(148,49),UDim2.fromOffset(132,25))
+local espTab=button(frame,"ESP",UDim2.fromOffset(12,49),UDim2.fromOffset(86,25))
+local movementTab=button(frame,"Player",UDim2.fromOffset(103,49),UDim2.fromOffset(86,25))
+local combatTab=button(frame,"Combate",UDim2.fromOffset(194,49),UDim2.fromOffset(86,25))
+local combatStatusText="Combate desligado"
 local playerTab=button(frame,"Jogadores",UDim2.fromOffset(12,78),UDim2.fromOffset(132,23))
 local vehicleTab=button(frame,"Veículos",UDim2.fromOffset(148,78),UDim2.fromOffset(132,23))
 local lastESP="players"
@@ -114,7 +117,7 @@ local status=new("TextLabel",frame,{
 })
 
 local function showStatus()
-    status.Text=activeTab=="players" and playerStatusText or (activeTab=="vehicles" and vehicleStatusText or movementStatusText)
+    status.Text=activeTab=="players" and playerStatusText or (activeTab=="vehicles" and vehicleStatusText or (activeTab=="movement" and movementStatusText or combatStatusText))
 end
 local function destroyMark(p)
     local m=marks[p]
@@ -610,6 +613,155 @@ listen(lp.CharacterAdded,function(c)
         if not closed and h and lp.Character==c then applyMovement() end
     end)
 end)
+-- Combat: camera aim assistance only; no automatic firing.
+local combatControls={}
+local combatButtons={}
+local aimRadius,aimSmooth,aimPart=150,25,"Head"
+local combatBound=false
+local aimTarget=nil
+local scanElapsed=0
+local combatBinding="DoublexJailbreakCombat"
+local circle=new("Frame",overlay,{
+    Name="DXFOV",AnchorPoint=Vector2.new(0.5,0.5),
+    Position=UDim2.fromScale(0.5,0.5),Size=UDim2.fromOffset(300,300),
+    BackgroundTransparency=1,BorderSizePixel=0,Visible=false,ZIndex=2
+})
+new("UICorner",circle,{CornerRadius=UDim.new(0.5,0)})
+new("UIStroke",circle,{Color=purple,Thickness=1.5,Transparency=0.05})
+local function setCombatStatus(text)
+    if combatStatusText~=text then combatStatusText=text; showStatus() end
+end
+local function aimCandidate(p,cam,center)
+    if not p or p==lp or p.Parent~=Players then return nil end
+    if opts.aimTeam and lp.Team and lp.Team==p.Team then return nil end
+    local c=p.Character
+    local h=c and c:FindFirstChildOfClass("Humanoid")
+    if not h or h.Health<=0 then return nil end
+    local part=c:FindFirstChild(aimPart) or c:FindFirstChild("HumanoidRootPart") or c.PrimaryPart
+    if not validPart(part) then return nil end
+    local pt,visible=cam:WorldToViewportPoint(part.Position)
+    if not visible or pt.Z<=0 then return nil end
+    local distance=(Vector2.new(pt.X,pt.Y)-center).Magnitude
+    if distance>aimRadius then return nil end
+    if opts.aimWall then
+        local params=RaycastParams.new()
+        params.FilterType=Enum.RaycastFilterType.Exclude
+        params.FilterDescendantsInstances=lp.Character and {lp.Character} or {}
+        params.IgnoreWater=true
+        local hit=workspace:Raycast(cam.CFrame.Position,part.Position-cam.CFrame.Position,params)
+        if hit and not hit.Instance:IsDescendantOf(c) then return nil end
+    end
+    return part,distance
+end
+local function chooseAim(cam,center)
+    local bestPlayer,bestDistance=nil,math.huge
+    for _,p in ipairs(Players:GetPlayers()) do
+        local part,distance=aimCandidate(p,cam,center)
+        if part and distance<bestDistance then bestPlayer,bestDistance=p,distance end
+    end
+    return bestPlayer
+end
+local function combatRender(dt)
+    local cam=workspace.CurrentCamera
+    circle.Visible=opts.aimFov
+    circle.Size=UDim2.fromOffset(aimRadius*2,aimRadius*2)
+    if not cam or not opts.aim or UIS:GetFocusedTextBox() then
+        aimTarget=nil
+        setCombatStatus(opts.aimFov and "FOV visível" or (opts.aim and "Mira aguardando" or "Combate desligado"))
+        return
+    end
+    local myHum=currentHum()
+    if not myHum or myHum.Health<=0 or cam.CameraType==Enum.CameraType.Scriptable then
+        aimTarget=nil
+        setCombatStatus("Mira aguardando")
+        return
+    end
+    local center=cam.ViewportSize*0.5
+    scanElapsed=scanElapsed+dt
+    if not aimTarget or scanElapsed>=0.10 then
+        aimTarget=chooseAim(cam,center)
+        scanElapsed=0
+    end
+    local part=aimCandidate(aimTarget,cam,center)
+    if not part then
+        aimTarget=nil
+        setCombatStatus("Mira: sem alvo no FOV")
+        return
+    end
+    local pos=cam.CFrame.Position
+    if (part.Position-pos).Magnitude>0.01 then
+        local desired=CFrame.lookAt(pos,part.Position)
+        local rate=2+(100-aimSmooth)*0.18
+        local alpha=aimSmooth==0 and 1 or 1-math.exp(-math.min(dt,0.1)*rate)
+        cam.CFrame=cam.CFrame:Lerp(desired,alpha)
+    end
+    setCombatStatus("Alvo: "..aimTarget.Name)
+end
+local function refreshCombat()
+    if closed then return end
+    aimTarget=nil
+    scanElapsed=0
+    circle.Visible=opts.aimFov
+    circle.Size=UDim2.fromOffset(aimRadius*2,aimRadius*2)
+    if (opts.aim or opts.aimFov) and not combatBound then
+        RunService:BindToRenderStep(combatBinding,Enum.RenderPriority.Camera.Value+1,combatRender)
+        combatBound=true
+    elseif not opts.aim and not opts.aimFov and combatBound then
+        RunService:UnbindFromRenderStep(combatBinding)
+        combatBound=false
+    end
+    setCombatStatus(opts.aim and "Mira: aguardando alvo" or (opts.aimFov and "FOV visível" or "Combate desligado"))
+end
+local function combatControl(o)
+    o.Visible=false
+    table.insert(combatControls,o)
+    return o
+end
+local function combatToggle(key,label,y)
+    local b=combatControl(button(frame,label.."  [OFF]",UDim2.fromOffset(12,y),UDim2.new(1,-24,0,26)))
+    b.TextXAlignment=Enum.TextXAlignment.Left
+    new("UIPadding",b,{PaddingLeft=UDim.new(0,11)})
+    b.BackgroundColor3=Color3.fromRGB(43,36,59)
+    combatButtons[key]=b
+    listen(b.Activated,function()
+        opts[key]=not opts[key]
+        b.Text=label..(opts[key] and "  [ON]" or "  [OFF]")
+        b.BackgroundColor3=opts[key] and Color3.fromRGB(112,67,200) or Color3.fromRGB(43,36,59)
+        refreshCombat()
+    end)
+end
+local function combatValue(label,default,y,min,max,callback)
+    combatControl(new("TextLabel",frame,{
+        Position=UDim2.fromOffset(18,y),Size=UDim2.fromOffset(170,26),BackgroundTransparency=1,
+        Text=label,TextColor3=white,TextSize=13,Font=Enum.Font.Gotham,TextXAlignment=Enum.TextXAlignment.Left
+    }))
+    local field=combatControl(new("TextBox",frame,{
+        Position=UDim2.fromOffset(193,y),Size=UDim2.fromOffset(85,26),
+        BackgroundColor3=Color3.fromRGB(45,35,65),TextColor3=white,Text=tostring(default),
+        ClearTextOnFocus=false,TextSize=14,Font=Enum.Font.GothamBold,BorderSizePixel=0
+    }))
+    corner(field,7)
+    local last=default
+    listen(field.FocusLost,function()
+        local n=tonumber(field.Text)
+        if n and n==n and n~=math.huge and n~=-math.huge then last=math.clamp(math.floor(n+0.5),min,max) end
+        field.Text=tostring(last)
+        callback(last)
+        refreshCombat()
+    end)
+end
+combatToggle("aim","Mira assistida",77)
+combatToggle("aimFov","Círculo FOV",106)
+combatValue("Raio FOV (pixels):",150,135,25,500,function(n) aimRadius=n end)
+combatValue("Suavização (0–100):",25,164,0,100,function(n) aimSmooth=n end)
+local targetButton=combatControl(button(frame,"Alvo: Cabeça",UDim2.fromOffset(12,193),UDim2.new(1,-24,0,26)))
+listen(targetButton.Activated,function()
+    aimPart=aimPart=="Head" and "HumanoidRootPart" or "Head"
+    targetButton.Text=aimPart=="Head" and "Alvo: Cabeça" or "Alvo: Corpo"
+    refreshCombat()
+end)
+combatToggle("aimTeam","Filtro de equipes",222)
+combatToggle("aimWall","Verificar obstáculos",251)
 local function switchTab(tab)
     activeTab=tab
     local isESP=tab=="players" or tab=="vehicles"
@@ -620,15 +772,18 @@ local function switchTab(tab)
     for _,entry in ipairs(list) do buttons[entry[1]].Visible=tab=="players" end
     for _,entry in ipairs(vehicleList) do buttons[entry[1]].Visible=tab=="vehicles" end
     for _,control in ipairs(movementControls) do control.Visible=tab=="movement" end
+    for _,control in ipairs(combatControls) do control.Visible=tab=="combat" end
     playerTab.BackgroundColor3=tab=="players" and Color3.fromRGB(112,67,200) or Color3.fromRGB(43,36,59)
     vehicleTab.BackgroundColor3=tab=="vehicles" and Color3.fromRGB(112,67,200) or Color3.fromRGB(43,36,59)
     movementTab.BackgroundColor3=tab=="movement" and Color3.fromRGB(112,67,200) or Color3.fromRGB(43,36,59)
+    combatTab.BackgroundColor3=tab=="combat" and Color3.fromRGB(112,67,200) or Color3.fromRGB(43,36,59)
     showStatus()
 end
 listen(espTab.Activated,function() switchTab(lastESP) end)
 listen(playerTab.Activated,function() switchTab("players") end)
 listen(vehicleTab.Activated,function() switchTab("vehicles") end)
 listen(movementTab.Activated,function() switchTab("movement") end)
+listen(combatTab.Activated,function() switchTab("combat") end)
 switchTab("players")
 
 local dragInput,dragStart,startPos,dragTarget
@@ -662,6 +817,7 @@ local function cleanup()
     clearVehicles()
     if jumpConn then jumpConn:Disconnect(); jumpConn=nil end
     restoreMovement()
+    if combatBound then RunService:UnbindFromRenderStep(combatBinding); combatBound=false end
     if overlay.Parent then overlay:Destroy() end
     for _,c in ipairs(connections) do c:Disconnect() end
     if gui.Parent then gui:Destroy() end
