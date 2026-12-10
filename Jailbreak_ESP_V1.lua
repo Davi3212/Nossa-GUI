@@ -1,4 +1,4 @@
--- Doublex Hub | Jailbreak ESP V1.2
+-- Doublex Hub | Jailbreak V1.3 - Jogadores e Veiculos
 -- Todos os recursos iniciam DESLIGADOS.
 local Players = game:GetService("Players")
 local UIS = game:GetService("UserInputService")
@@ -15,11 +15,13 @@ end
 
 local opts = {
     highlight = false, name = false, distance = false,
-    health = false, team = false, enemies = false, offscreen = false
+    health = false, team = false, enemies = false, offscreen = false,
+    vAll=false, vName=false, vDistance=false, vStatus=false,
+    vHighlight=false, vFree=false, vOffscreen=false
 }
 local running, closed, generation = false, false, 0
 local renderConn
-local marks, connections, buttons = {}, {}, {}
+local marks, vehicleMarks, connections, buttons = {}, {}, {}, {}
 local purple = Color3.fromRGB(151, 91, 255)
 local white = Color3.fromRGB(235, 231, 249)
 
@@ -78,11 +80,10 @@ close.BackgroundColor3=Color3.fromRGB(148,45,67)
 local bubble=button(gui,"DX",UDim2.new(0,12,0.42,0),UDim2.fromOffset(52,52))
 bubble.Visible=false
 corner(bubble,26)
-local subtitle=new("TextLabel",frame,{
-    Position=UDim2.fromOffset(12,49),Size=UDim2.new(1,-24,0,22),
-    BackgroundTransparency=1,Text="ESP V1.2  •  Jogadores",TextColor3=purple,
-    Font=Enum.Font.GothamBold,TextSize=13,TextXAlignment=Enum.TextXAlignment.Left
-})
+local playerTab=button(frame,"Jogadores",UDim2.fromOffset(12,49),UDim2.new(0.5,-15,0,24))
+local vehicleTab=button(frame,"Veículos",UDim2.new(0.5,3,0,49),UDim2.new(0.5,-15,0,24))
+local activeTab="players"
+local playerStatusText,vehicleStatusText="ESP desligado","Veículos desligado"
 local list={
     {"highlight","Contorno dos jogadores"},
     {"name","Nome"},
@@ -92,12 +93,24 @@ local list={
     {"enemies","Somente outros times"},
     {"offscreen","Marcadores fora da tela"}
 }
+local vehicleList={
+    {"vAll","Marcadores de veículos"},
+    {"vName","Nome e tipo"},
+    {"vDistance","Distância"},
+    {"vStatus","Status de ocupação"},
+    {"vHighlight","Contorno de veículos"},
+    {"vFree","Somente desocupados"},
+    {"vOffscreen","Marcadores fora da tela"}
+}
 local status=new("TextLabel",frame,{
     Position=UDim2.fromOffset(12,306),Size=UDim2.new(1,-24,0,22),
     BackgroundTransparency=1,Text="ESP desligado",TextColor3=Color3.fromRGB(169,160,186),
     Font=Enum.Font.Gotham,TextSize=12,TextXAlignment=Enum.TextXAlignment.Left
 })
 
+local function showStatus()
+    status.Text=activeTab=="players" and playerStatusText or vehicleStatusText
+end
 local function destroyMark(p)
     local m=marks[p]
     if not m then return end
@@ -108,7 +121,7 @@ end
 local function clearMarks()
     for p in pairs(marks) do destroyMark(p) end
 end
-local function hasVisual()
+local function hasPlayerVisual()
     return opts.highlight or opts.name or opts.distance or opts.health or opts.offscreen
 end
 local function teamColor(p)
@@ -191,7 +204,8 @@ local function update()
         end
     end
     for p in pairs(marks) do if not current[p] then destroyMark(p) end end
-    status.Text="ESP ligado  •  "..count.."/"..total.." carregados"
+    playerStatusText="ESP ligado  •  "..count.."/"..total.." carregados"
+    showStatus()
 end
 local function render()
     local camera=workspace.CurrentCamera
@@ -229,44 +243,255 @@ local function render()
         end
     end
 end
+-- Vehicles: use only locally replicated models, no remotes or movement changes.
+local vehicleColor=Color3.fromRGB(74,216,255)
+local vehicleFolder
+local function findVehicleFolder()
+    if vehicleFolder and vehicleFolder:IsDescendantOf(workspace) then return vehicleFolder end
+    for _,name in ipairs({"Vehicles","SpawnedVehicles","Cars"}) do
+        local f=workspace:FindFirstChild(name)
+        if f and (f:IsA("Folder") or f:IsA("Model")) then vehicleFolder=f; return f end
+    end
+    local nested=workspace:FindFirstChild("Vehicles",true)
+    if nested and (nested:IsA("Folder") or nested:IsA("Model")) then vehicleFolder=nested; return nested end
+    return nil
+end
+local function vehicleName(model)
+    for _,key in ipairs({"Make","VehicleName","DisplayName"}) do
+        local attr=model:GetAttribute(key)
+        if type(attr)=="string" and attr~="" then return attr end
+        local value=model:FindFirstChild(key)
+        if value and value:IsA("StringValue") and value.Value~="" then return value.Value end
+    end
+    return model.Name
+end
+local function vehicleType(model,name)
+    local attr=model:GetAttribute("VehicleType") or model:GetAttribute("Type")
+    local n=string.lower(name.." "..(type(attr)=="string" and attr or "")):gsub("[^%w]","")
+    local function matches(words)
+        for _,word in ipairs(words) do if n:find(word,1,true) then return true end end
+        return false
+    end
+    if matches({"helicopter","heli","blackhawk","littlebird","ufo","drone","jet","plane","stunt","napkin","crew capsule","crewcapsule"}) and not matches({"jetski"}) then return "Aéreo" end
+    if matches({"boat","jetski","sloop","cruiser","speedboat","ship","watercraft","patrolboat"}) then return "Barco" end
+    if matches({"bike","motorcycle","dirtbike","patrol","voltbike","volt","atv"}) then return "Moto/ATV" end
+    if matches({"car","camaro","model3","pickup","truck","roadster","lambo","bugatti","brulee","torpedo","beignet","concept","ambulance","jeep","suv","challenger"}) or model:FindFirstChild("Wheel",true) or model:FindFirstChild("Wheels") then return "Terrestre" end
+    return "Veículo"
+end
+local function vehicleAnchor(model)
+    if validPart(model.PrimaryPart) then return model.PrimaryPart end
+    for _,key in ipairs({"Engine","Chassis","Seat","VehicleSeat","Body"}) do
+        local a=model:FindFirstChild(key,true)
+        if validPart(a) then return a end
+    end
+    local a=model:FindFirstChildWhichIsA("BasePart",true)
+    if validPart(a) then return a end
+end
+local function occupancy(model)
+    local found=false
+    for _,obj in ipairs(model:GetDescendants()) do
+        if obj:IsA("Seat") or obj:IsA("VehicleSeat") then
+            found=true
+            if obj.Occupant then return "occupied" end
+        end
+        if obj.Name=="Player" or obj.Name=="PlayerName" then
+            local parent=obj.Parent
+            if parent and (parent.Name:lower():find("seat",1,true) or parent:IsA("Seat") or parent:IsA("VehicleSeat")) then
+                if obj:IsA("BoolValue") then
+                    found=true
+                    if obj.Value then return "occupied" end
+                elseif obj:IsA("StringValue") then
+                    found=true
+                    if obj.Value~="" and obj.Value~="None" then return "occupied" end
+                elseif obj:IsA("ObjectValue") then
+                    found=true
+                    if obj.Value then return "occupied" end
+                end
+            end
+        end
+    end
+    return found and "free" or "unknown"
+end
+local function destroyVehicle(model)
+    local m=vehicleMarks[model]
+    if not m then return end
+    if m.label then m.label:Destroy() end
+    if m.highlight then m.highlight:Destroy() end
+    vehicleMarks[model]=nil
+end
+local function clearVehicles()
+    for model in pairs(vehicleMarks) do destroyVehicle(model) end
+end
+local function hasVehicleVisual()
+    return opts.vAll or opts.vName or opts.vDistance or opts.vStatus or opts.vHighlight or opts.vFree or opts.vOffscreen
+end
+local function updateVehicles()
+    local f=findVehicleFolder()
+    if not f then
+        clearVehicles()
+        vehicleStatusText="Pasta de veículos não localizada"
+        showStatus()
+        return
+    end
+    local myRoot=lp.Character and lp.Character:FindFirstChild("HumanoidRootPart")
+    local current={}
+    local count=0
+    local candidates={}
+    for _,obj in ipairs(f:GetChildren()) do
+        if obj:IsA("Model") then table.insert(candidates,obj)
+        elseif obj:IsA("Folder") then
+            for _,child in ipairs(obj:GetChildren()) do
+                if child:IsA("Model") then table.insert(candidates,child) end
+            end
+        end
+    end
+    for _,model in ipairs(candidates) do
+        local anchor=vehicleAnchor(model)
+        local occ=(opts.vStatus or opts.vFree) and occupancy(model) or "unknown"
+        if anchor and (not opts.vFree or occ=="free") then
+            current[model]=true
+            local m=vehicleMarks[model]
+            if not m then m={}; vehicleMarks[model]=m end
+            m.anchor=anchor
+            m.offset=math.clamp(anchor.Size.Y*0.5+3,3,12)
+            if opts.vHighlight then
+                if not m.highlight then
+                    m.highlight=new("Highlight",model,{
+                        Adornee=model,DepthMode=Enum.HighlightDepthMode.AlwaysOnTop,
+                        FillColor=vehicleColor,OutlineColor=vehicleColor,FillTransparency=0.9,OutlineTransparency=0
+                    })
+                end
+            elseif m.highlight then m.highlight:Destroy(); m.highlight=nil end
+            if not m.label then
+                m.label=new("TextLabel",overlay,{
+                    Name="DXVehicle",AnchorPoint=Vector2.new(0.5,0.5),
+                    Size=UDim2.fromOffset(162,48),BackgroundColor3=Color3.fromRGB(13,27,35),
+                    BackgroundTransparency=0.3,BorderSizePixel=0,Font=Enum.Font.GothamBold,
+                    TextSize=13,TextStrokeTransparency=0.1,Visible=false,
+                    TextYAlignment=Enum.TextYAlignment.Center
+                })
+                corner(m.label,5)
+            end
+            local lines={}
+            if opts.vName then
+                local name=vehicleName(model)
+                table.insert(lines,name.." ["..vehicleType(model,name).."]")
+            end
+            if opts.vDistance then
+                local d=validPart(myRoot) and math.floor((myRoot.Position-anchor.Position).Magnitude+0.5)
+                table.insert(lines,d and (d.." studs") or "Distância: —")
+            end
+            if opts.vStatus or opts.vFree then
+                local state=occ=="occupied" and "Ocupado" or (occ=="free" and "Sem ocupante detectado" or "Ocupação desconhecida")
+                table.insert(lines,state)
+            end
+            m.dotOnly=#lines==0
+            if m.dotOnly then table.insert(lines,"◆") end
+            m.label.Text=table.concat(lines,"\n")
+            m.label.TextColor3=vehicleColor
+            m.label.Size=UDim2.fromOffset(m.dotOnly and 24 or 190,math.max(22,#lines*16+4))
+            count=count+1
+        end
+    end
+    for model in pairs(vehicleMarks) do if not current[model] then destroyVehicle(model) end end
+    vehicleStatusText="Veículos detectados: "..count
+    showStatus()
+end
+local function renderVehicles()
+    local camera=workspace.CurrentCamera
+    if not camera then return end
+    local v=camera.ViewportSize
+    if v.X<10 or v.Y<10 then return end
+    for _,m in pairs(vehicleMarks) do
+        local label=m.label
+        if not validPart(m.anchor) then
+            label.Visible=false
+        else
+            local worldPos=m.anchor.Position+Vector3.new(0,m.offset,0)
+            local point,onScreen=camera:WorldToViewportPoint(worldPos)
+            local marginX=math.min(v.X*0.45,m.dotOnly and 16 or 99)
+            local marginY=math.min(v.Y*0.45,math.max(16,label.AbsoluteSize.Y*0.5+6))
+            local x,y=point.X,point.Y
+            if onScreen and point.Z>0 and (not m.dotOnly or opts.vAll or opts.vHighlight) then
+                label.Position=UDim2.fromOffset(math.clamp(x,marginX,v.X-marginX),math.clamp(y,marginY,v.Y-marginY))
+                label.Visible=true
+            elseif opts.vOffscreen and (not onScreen or point.Z<=0) then
+                local dx,dy=x-v.X*0.5,y-v.Y*0.5
+                if point.Z<=0 then
+                    local localPos=camera.CFrame:PointToObjectSpace(worldPos)
+                    dx,dy=localPos.X,-localPos.Y
+                end
+                if math.abs(dx)+math.abs(dy)<0.01 then dy=1 end
+                local scale=math.min((v.X*0.5-marginX)/math.max(math.abs(dx),0.001),(v.Y*0.5-marginY)/math.max(math.abs(dy),0.001))
+                label.Position=UDim2.fromOffset(v.X*0.5+dx*scale,v.Y*0.5+dy*scale)
+                label.Visible=true
+            else
+                label.Visible=false
+            end
+        end
+    end
+end
 local function refresh()
     if closed then return end
-    if not hasVisual() then
+    local playersOn,vehiclesOn=hasPlayerVisual(),hasVehicleVisual()
+    if not playersOn then clearMarks(); playerStatusText="ESP desligado" else update() end
+    if not vehiclesOn then clearVehicles(); vehicleStatusText="Veículos desligado" else updateVehicles() end
+    showStatus()
+    if not playersOn and not vehiclesOn then
         generation=generation+1
         running=false
         if renderConn then renderConn:Disconnect(); renderConn=nil end
-        clearMarks()
-        status.Text="ESP desligado"
         return
     end
-    update()
     if running then return end
     running=true
-    renderConn=RunService.RenderStepped:Connect(render)
+    renderConn=RunService.RenderStepped:Connect(function()
+        if hasPlayerVisual() then render() end
+        if hasVehicleVisual() then renderVehicles() end
+    end)
     generation=generation+1
     local token=generation
+    local ticks=0
     task.spawn(function()
         while not closed and running and generation==token do
             task.wait(0.25)
             if closed or not running or generation~=token then break end
-            update()
+            if hasPlayerVisual() then update() end
+            ticks=ticks+1
+            if ticks%4==0 and hasVehicleVisual() then updateVehicles() end
         end
     end)
 end
-for i,entry in ipairs(list) do
-    local key,label=entry[1],entry[2]
-    local row=button(frame,label.."  [OFF]",UDim2.fromOffset(12,77+(i-1)*32),UDim2.new(1,-24,0,29))
-    row.TextXAlignment=Enum.TextXAlignment.Left
-    new("UIPadding",row,{PaddingLeft=UDim.new(0,11)})
-    row.BackgroundColor3=Color3.fromRGB(43,36,59)
-    buttons[key]=row
-    listen(row.Activated,function()
-        opts[key]=not opts[key]
-        row.Text=label..(opts[key] and "  [ON]" or "  [OFF]")
-        row.BackgroundColor3=opts[key] and Color3.fromRGB(112,67,200) or Color3.fromRGB(43,36,59)
-        refresh()
-    end)
+local function buildRows(entries,tab)
+    for i,entry in ipairs(entries) do
+        local key,label=entry[1],entry[2]
+        local row=button(frame,label.."  [OFF]",UDim2.fromOffset(12,77+(i-1)*32),UDim2.new(1,-24,0,29))
+        row.TextXAlignment=Enum.TextXAlignment.Left
+        new("UIPadding",row,{PaddingLeft=UDim.new(0,11)})
+        row.BackgroundColor3=Color3.fromRGB(43,36,59)
+        row.Visible=tab==activeTab
+        buttons[key]=row
+        listen(row.Activated,function()
+            opts[key]=not opts[key]
+            row.Text=label..(opts[key] and "  [ON]" or "  [OFF]")
+            row.BackgroundColor3=opts[key] and Color3.fromRGB(112,67,200) or Color3.fromRGB(43,36,59)
+            refresh()
+        end)
+    end
 end
+buildRows(list,"players")
+buildRows(vehicleList,"vehicles")
+local function switchTab(tab)
+    activeTab=tab
+    for _,entry in ipairs(list) do buttons[entry[1]].Visible=tab=="players" end
+    for _,entry in ipairs(vehicleList) do buttons[entry[1]].Visible=tab=="vehicles" end
+    playerTab.BackgroundColor3=tab=="players" and Color3.fromRGB(112,67,200) or Color3.fromRGB(43,36,59)
+    vehicleTab.BackgroundColor3=tab=="vehicles" and Color3.fromRGB(112,67,200) or Color3.fromRGB(43,36,59)
+    showStatus()
+end
+listen(playerTab.Activated,function() switchTab("players") end)
+listen(vehicleTab.Activated,function() switchTab("vehicles") end)
+switchTab("players")
 
 local dragInput,dragStart,startPos,dragTarget
 local function makeDrag(handle,target)
@@ -296,6 +521,7 @@ local function cleanup()
     for k in pairs(opts) do opts[k]=false end
     if renderConn then renderConn:Disconnect(); renderConn=nil end
     clearMarks()
+    clearVehicles()
     if overlay.Parent then overlay:Destroy() end
     for _,c in ipairs(connections) do c:Disconnect() end
     if gui.Parent then gui:Destroy() end
