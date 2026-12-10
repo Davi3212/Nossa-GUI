@@ -1,4 +1,4 @@
--- Doublex Hub | Jailbreak V1.3 - Jogadores e Veiculos
+-- Doublex Hub | Jailbreak V1.4 - Jogadores, Veiculos e Movimento
 -- Todos os recursos iniciam DESLIGADOS.
 local Players = game:GetService("Players")
 local UIS = game:GetService("UserInputService")
@@ -17,7 +17,8 @@ local opts = {
     highlight = false, name = false, distance = false,
     health = false, team = false, enemies = false, offscreen = false,
     vAll=false, vName=false, vDistance=false, vStatus=false,
-    vHighlight=false, vFree=false, vOffscreen=false
+    vHighlight=false, vFree=false, vOffscreen=false,
+    speed=false, jump=false, infiniteJump=false
 }
 local running, closed, generation = false, false, 0
 local renderConn
@@ -63,7 +64,7 @@ local header = new("Frame",frame,{
 corner(header,12)
 local title = new("TextLabel",header,{
     Position=UDim2.fromOffset(12,0),Size=UDim2.new(1,-92,1,0),
-    BackgroundTransparency=1,Text="DOUBLEX | Jailbreak",TextColor3=white,
+    BackgroundTransparency=1,Text="DOUBLEX | Jailbreak 1.4",TextColor3=white,
     TextSize=14,Font=Enum.Font.GothamBold,TextXAlignment=Enum.TextXAlignment.Left
 })
 local function button(parent,text,pos,size)
@@ -80,8 +81,10 @@ close.BackgroundColor3=Color3.fromRGB(148,45,67)
 local bubble=button(gui,"DX",UDim2.new(0,12,0.42,0),UDim2.fromOffset(52,52))
 bubble.Visible=false
 corner(bubble,26)
-local playerTab=button(frame,"Jogadores",UDim2.fromOffset(12,49),UDim2.new(0.5,-15,0,24))
-local vehicleTab=button(frame,"Veículos",UDim2.new(0.5,3,0,49),UDim2.new(0.5,-15,0,24))
+local playerTab=button(frame,"Jogadores",UDim2.fromOffset(12,49),UDim2.fromOffset(86,24))
+local vehicleTab=button(frame,"Veículos",UDim2.fromOffset(103,49),UDim2.fromOffset(86,24))
+local movementTab=button(frame,"Movimento",UDim2.fromOffset(194,49),UDim2.fromOffset(86,24))
+local movementStatusText="Movimento desligado"
 local activeTab="players"
 local playerStatusText,vehicleStatusText="ESP desligado","Veículos desligado"
 local list={
@@ -109,7 +112,7 @@ local status=new("TextLabel",frame,{
 })
 
 local function showStatus()
-    status.Text=activeTab=="players" and playerStatusText or vehicleStatusText
+    status.Text=activeTab=="players" and playerStatusText or (activeTab=="vehicles" and vehicleStatusText or movementStatusText)
 end
 local function destroyMark(p)
     local m=marks[p]
@@ -481,16 +484,143 @@ local function buildRows(entries,tab)
 end
 buildRows(list,"players")
 buildRows(vehicleList,"vehicles")
+local movementControls={}
+local moveButtons={}
+local speedValue,jumpValue=16,50
+local movementHum
+local originalSpeed,originalPower,originalHeight
+local jumpConn
+local function currentHum()
+    return lp.Character and lp.Character:FindFirstChildOfClass("Humanoid")
+end
+local function restoreMovement()
+    if movementHum and movementHum.Parent then
+        if originalSpeed~=nil then movementHum.WalkSpeed=originalSpeed end
+        if originalPower~=nil then movementHum.JumpPower=originalPower end
+        if originalHeight~=nil then movementHum.JumpHeight=originalHeight end
+    end
+    movementHum=nil
+    originalSpeed,originalPower,originalHeight=nil,nil,nil
+end
+local function applyMovement()
+    if closed then return end
+    local hum=currentHum()
+    if movementHum~=hum then restoreMovement(); movementHum=hum end
+    if hum then
+        if opts.speed then
+            if originalSpeed==nil then originalSpeed=hum.WalkSpeed end
+            hum.WalkSpeed=speedValue
+        elseif originalSpeed~=nil then
+            hum.WalkSpeed=originalSpeed
+            originalSpeed=nil
+        end
+        if opts.jump then
+            if originalPower==nil then
+                originalPower=hum.JumpPower
+                originalHeight=hum.JumpHeight
+            end
+            if hum.UseJumpPower then
+                hum.JumpPower=jumpValue
+            else
+                hum.JumpHeight=jumpValue*jumpValue/(2*math.max(workspace.Gravity,1))
+            end
+        elseif originalPower~=nil then
+            hum.JumpPower=originalPower
+            hum.JumpHeight=originalHeight
+            originalPower,originalHeight=nil,nil
+        end
+    end
+    if opts.infiniteJump and not jumpConn then
+        jumpConn=UIS.JumpRequest:Connect(function()
+            if closed or not opts.infiniteJump then return end
+            local h=currentHum()
+            if h and h.Health>0 and not h.Sit and not h.SeatPart then
+                h:ChangeState(Enum.HumanoidStateType.Jumping)
+            end
+        end)
+    elseif not opts.infiniteJump and jumpConn then
+        jumpConn:Disconnect()
+        jumpConn=nil
+    end
+    local n=(opts.speed and 1 or 0)+(opts.jump and 1 or 0)+(opts.infiniteJump and 1 or 0)
+    movementStatusText=n==0 and "Movimento desligado" or ("Movimento: "..n.." ativo(s)")
+    showStatus()
+end
+local function moveControl(o)
+    o.Visible=false
+    table.insert(movementControls,o)
+    return o
+end
+local function paintMove(key,label)
+    local b=moveButtons[key]
+    b.Text=label..(opts[key] and "  [ON]" or "  [OFF]")
+    b.BackgroundColor3=opts[key] and Color3.fromRGB(112,67,200) or Color3.fromRGB(43,36,59)
+end
+local function moveToggle(key,label,y)
+    local b=moveControl(button(frame,label.."  [OFF]",UDim2.fromOffset(12,y),UDim2.new(1,-24,0,29)))
+    b.TextXAlignment=Enum.TextXAlignment.Left
+    new("UIPadding",b,{PaddingLeft=UDim.new(0,11)})
+    moveButtons[key]=b
+    paintMove(key,label)
+    listen(b.Activated,function()
+        opts[key]=not opts[key]
+        paintMove(key,label)
+        applyMovement()
+    end)
+end
+local function valueField(label,default,y,min,max,callback)
+    moveControl(new("TextLabel",frame,{
+        Position=UDim2.fromOffset(18,y),Size=UDim2.fromOffset(165,29),BackgroundTransparency=1,
+        Text=label,TextColor3=white,TextSize=13,Font=Enum.Font.Gotham,
+        TextXAlignment=Enum.TextXAlignment.Left
+    }))
+    local b=moveControl(new("TextBox",frame,{
+        Position=UDim2.fromOffset(193,y),Size=UDim2.fromOffset(85,29),
+        BackgroundColor3=Color3.fromRGB(45,35,65),TextColor3=white,
+        Text=tostring(default),ClearTextOnFocus=false,TextSize=14,Font=Enum.Font.GothamBold,
+        BorderSizePixel=0,PlaceholderText=tostring(default)
+    }))
+    corner(b,7)
+    local last=default
+    listen(b.FocusLost,function()
+        local n=tonumber(b.Text)
+        if n and n==n and n~=math.huge and n~=-math.huge then last=math.clamp(math.floor(n+0.5),min,max) end
+        b.Text=tostring(last)
+        callback(last)
+    end)
+    return b
+end
+moveToggle("speed","Velocidade",77)
+valueField("Valor da velocidade:",16,110,1,150,function(n) speedValue=n; if opts.speed then applyMovement() end end)
+moveToggle("jump","Força do pulo",144)
+valueField("Valor do pulo:",50,177,1,200,function(n) jumpValue=n; if opts.jump then applyMovement() end end)
+moveToggle("infiniteJump","Pulo infinito",211)
+local resetMove=moveControl(button(frame,"Desativar movimento",UDim2.fromOffset(12,254),UDim2.new(1,-24,0,31)))
+listen(resetMove.Activated,function()
+    opts.speed=false; opts.jump=false; opts.infiniteJump=false
+    paintMove("speed","Velocidade"); paintMove("jump","Força do pulo"); paintMove("infiniteJump","Pulo infinito")
+    applyMovement()
+end)
+listen(lp.CharacterAdded,function(c)
+    if not (opts.speed or opts.jump or opts.infiniteJump) then return end
+    task.spawn(function()
+        local h=c:WaitForChild("Humanoid",8)
+        if not closed and h and lp.Character==c then applyMovement() end
+    end)
+end)
 local function switchTab(tab)
     activeTab=tab
     for _,entry in ipairs(list) do buttons[entry[1]].Visible=tab=="players" end
     for _,entry in ipairs(vehicleList) do buttons[entry[1]].Visible=tab=="vehicles" end
+    for _,control in ipairs(movementControls) do control.Visible=tab=="movement" end
     playerTab.BackgroundColor3=tab=="players" and Color3.fromRGB(112,67,200) or Color3.fromRGB(43,36,59)
     vehicleTab.BackgroundColor3=tab=="vehicles" and Color3.fromRGB(112,67,200) or Color3.fromRGB(43,36,59)
+    movementTab.BackgroundColor3=tab=="movement" and Color3.fromRGB(112,67,200) or Color3.fromRGB(43,36,59)
     showStatus()
 end
 listen(playerTab.Activated,function() switchTab("players") end)
 listen(vehicleTab.Activated,function() switchTab("vehicles") end)
+listen(movementTab.Activated,function() switchTab("movement") end)
 switchTab("players")
 
 local dragInput,dragStart,startPos,dragTarget
@@ -522,6 +652,8 @@ local function cleanup()
     if renderConn then renderConn:Disconnect(); renderConn=nil end
     clearMarks()
     clearVehicles()
+    if jumpConn then jumpConn:Disconnect(); jumpConn=nil end
+    restoreMovement()
     if overlay.Parent then overlay:Destroy() end
     for _,c in ipairs(connections) do c:Disconnect() end
     if gui.Parent then gui:Destroy() end
