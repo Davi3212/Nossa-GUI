@@ -126,29 +126,51 @@ makeButton("ResetTest", "ZERAR", 190, 181, 88, function()
     refresh()
 end)
 
--- Arrastar a janela pela barra superior.
+-- Arrastar a janela pela barra superior, mantendo-a dentro da tela.
 local dragging = false
 local dragStart
 local startPos
+local dragInput
+
+local function clampPosition(x, y)
+    local camera = workspace.CurrentCamera
+    if not camera then return x, y end
+    local viewport = camera.ViewportSize
+    local panelSize = panel.AbsoluteSize
+    local maxX = math.max(0, viewport.X - panelSize.X)
+    local maxY = math.max(0, viewport.Y - panelSize.Y)
+    return math.clamp(x, 0, maxX), math.clamp(y, 0, maxY)
+end
 
 title.InputBegan:Connect(function(input)
     if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
         dragging = true
         dragStart = input.Position
-        startPos = panel.Position
+        startPos = panel.AbsolutePosition
+        if input.UserInputType == Enum.UserInputType.Touch then
+            dragInput = input
+        end
+    end
+end)
+
+title.InputChanged:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseMovement then
+        dragInput = input
     end
 end)
 
 UserInputService.InputChanged:Connect(function(input)
-    if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+    if dragging and input == dragInput then
         local delta = input.Position - dragStart
-        panel.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
+        local x, y = clampPosition(startPos.X + delta.X, startPos.Y + delta.Y)
+        panel.Position = UDim2.fromOffset(x, y)
     end
 end)
 
 UserInputService.InputEnded:Connect(function(input)
     if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
         dragging = false
+        dragInput = nil
     end
 end)
 
