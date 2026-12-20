@@ -1,0 +1,1 @@
+loadstring(game:HttpGet("https://raw.githubusercontent.com/Davi3212/Nossa-GUI/main/CrystalTracker/CrystalTracker.client.lua"))()
